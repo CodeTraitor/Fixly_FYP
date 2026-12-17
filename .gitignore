@@ -1,0 +1,29 @@
+# Flutter / Dart
+**/.dart_tool/
+**/build/
+app/android/local.properties
+*.iml
+.idea/
+
+# Node / Vite
+**/node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Firebase / secrets
+**/google-services.json
+**/GoogleService-Info.plist
+.env
+.env.*
+
+# ML datasets and weights (keep out of Git)
+ml/data/
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.weights
+
+# OS / editors
+.DS_Store
+.vscode/

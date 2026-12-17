@@ -21,7 +21,8 @@ evidence and citizen verification (or reopened).
 
 | Folder | Contents |
 | --- | --- |
-| `app/` | Flutter mobile app |
+| `app/` | Flutter mobile app (citizen + field employee interface) |
+| `web/` | React + TypeScript dashboards (department + system admin) |
 | `ml/` | Dataset pipeline, detector training and export |
 | `firebase/` | Cloud Functions and Firebase configuration |
 | `docs/` | Proposal, architecture, and evaluation notes |
@@ -36,5 +37,5 @@ evidence and citizen verification (or reopened).
 
 ## Status
 
-Proposal approved with minor changes (post-defense revision v2.0). UI wireframes
-complete (36 mobile + 23 web screens); implementation in progress.
+Proposal approved with minor changes (post-defense revision v2.0). UI wireframes complete (36 mobile + 23 web screens); mobile and web
+interfaces built with mock data, backend/AI wiring next.
