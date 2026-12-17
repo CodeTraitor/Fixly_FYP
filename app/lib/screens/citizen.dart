@@ -4,8 +4,7 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'auth.dart';
-import 'dashcam.dart';
-import 'photo_report.dart';
+import 'states.dart';
 import 'report_details.dart';
 
 /// Citizen shell with Home / Reports / Account bottom navigation.
@@ -24,10 +23,10 @@ class _CitizenShellState extends State<CitizenShell> {
     return Scaffold(
       body: IndexedStack(
         index: _index,
-        children: const [
-          CitizenHomeScreen(),
-          MyReportsScreen(),
-          CitizenAccountScreen(),
+        children: [
+          const CitizenHomeScreen(),
+          MyReportsScreen(onGoHome: () => setState(() => _index = 0)),
+          const CitizenAccountScreen(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -66,8 +65,8 @@ class CitizenHomeScreen extends StatelessWidget {
         children: [
           const FixlyLogo(),
           const SizedBox(height: 28),
-          RichText(
-            text: const TextSpan(
+          const Text.rich(
+            TextSpan(
               style: TextStyle(
                 fontSize: 40,
                 fontWeight: FontWeight.w800,
@@ -123,7 +122,7 @@ class CitizenHomeScreen extends StatelessWidget {
                         onPressed: () {
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) => const DashcamReadyScreen(),
+                              builder: (_) => const CameraPermissionScreen(),
                             ),
                           );
                         },
@@ -153,7 +152,9 @@ class CitizenHomeScreen extends StatelessWidget {
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const PhotoCaptureScreen(),
+                        builder: (_) => const CameraPermissionScreen(
+                          flow: PermissionFlow.photoCamera,
+                        ),
                       ),
                     );
                   },
@@ -167,8 +168,9 @@ class CitizenHomeScreen extends StatelessWidget {
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) =>
-                            const PhotoCaptureScreen(fromGallery: true),
+                        builder: (_) => const CameraPermissionScreen(
+                          flow: PermissionFlow.photoGallery,
+                        ),
                       ),
                     );
                   },
@@ -236,7 +238,12 @@ class _PhotoOption extends StatelessWidget {
 }
 
 class MyReportsScreen extends StatefulWidget {
-  const MyReportsScreen({super.key});
+  const MyReportsScreen({super.key, this.reports = mockReports, this.onGoHome});
+
+  final List<Report> reports;
+
+  /// Switches the shell back to Home from the empty state.
+  final VoidCallback? onGoHome;
 
   @override
   State<MyReportsScreen> createState() => _MyReportsScreenState();
@@ -244,10 +251,22 @@ class MyReportsScreen extends StatefulWidget {
 
 class _MyReportsScreenState extends State<MyReportsScreen> {
   String _tab = 'All';
+  String _query = '';
 
   List<Report> get _visible {
-    if (_tab == 'All') return mockReports;
-    return mockReports.where((r) => r.status.tab == _tab).toList();
+    final byTab = _tab == 'All'
+        ? widget.reports
+        : widget.reports.where((r) => r.status.tab == _tab).toList();
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return byTab;
+    return byTab
+        .where(
+          (r) =>
+              r.title.toLowerCase().contains(query) ||
+              r.locationLabel.toLowerCase().contains(query) ||
+              r.status.label.toLowerCase().contains(query),
+        )
+        .toList();
   }
 
   @override
@@ -268,19 +287,24 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
             onChanged: (tab) => setState(() => _tab = tab),
           ),
           const SizedBox(height: 18),
+          TextField(
+            onChanged: (value) => setState(() => _query = value),
+            decoration: const InputDecoration(
+              hintText: 'Search reports or localities',
+              prefixIcon: Icon(Icons.search),
+            ),
+          ),
+          const SizedBox(height: 18),
           const InfoBanner(
             title: '1 report waiting to sync',
             body: 'Fixly sends queued reports when you reconnect.',
           ),
           const SizedBox(height: 18),
           if (reports.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Text(
-                'No reports here yet.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: FixlyColors.sub),
-              ),
+            ReportsEmptyState(
+              searching: _query.trim().isNotEmpty,
+              onGoHome: widget.onGoHome,
+              onClearSearch: () => setState(() => _query = ''),
             )
           else
             for (final report in reports) ...[
@@ -344,6 +368,85 @@ class CitizenAccountScreen extends StatelessWidget {
                 (route) => false,
               );
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// My Reports empty state (wireframe 26), also used when a search or tab
+/// filter matches nothing.
+class ReportsEmptyState extends StatelessWidget {
+  const ReportsEmptyState({
+    super.key,
+    this.searching = false,
+    this.onGoHome,
+    this.onClearSearch,
+  });
+
+  final bool searching;
+  final VoidCallback? onGoHome;
+  final VoidCallback? onClearSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 40),
+      child: Column(
+        children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+              color: FixlyColors.mint,
+              borderRadius: BorderRadius.circular(26),
+            ),
+            child: const Icon(
+              Icons.description_outlined,
+              size: 40,
+              color: FixlyColors.green,
+            ),
+          ),
+          const SizedBox(height: 22),
+          Text(
+            searching ? 'No matching reports' : 'No reports yet',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: FixlyColors.ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            searching
+                ? 'Try a different search, or clear it to see every report.'
+                : 'Your dashcam and photo reports appear here.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15, color: FixlyColors.sub),
+          ),
+          const SizedBox(height: 26),
+          SizedBox(
+            width: double.infinity,
+            height: 58,
+            child: FilledButton(
+              onPressed: searching ? onClearSearch : onGoHome,
+              style: FilledButton.styleFrom(
+                backgroundColor: FixlyColors.green,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+              ),
+              child: Text(
+                searching ? 'Clear search' : 'Go to home',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
           ),
         ],
       ),

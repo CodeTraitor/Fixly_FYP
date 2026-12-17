@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import '../widgets.dart';
+import 'states.dart';
 
 /// Photo report flow: capture placeholder -> AI review -> sent.
 /// [fromGallery] only changes the heading; both paths share the flow.
@@ -148,6 +149,23 @@ class _PhotoAiReviewScreenState extends State<PhotoAiReviewScreen> {
               ),
             ),
             const SizedBox(height: 28),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PhotoNoDetectionScreen(),
+                  ),
+                );
+              },
+              child: const Text(
+                'AI found nothing in this photo?',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: FixlyColors.green,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
             PrimaryButton(
               label: 'Send report',
               icon: Icons.send_outlined,

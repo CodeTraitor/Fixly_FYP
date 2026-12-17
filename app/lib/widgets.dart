@@ -359,24 +359,28 @@ class InfoBanner extends StatelessWidget {
     required this.title,
     required this.body,
     this.icon = Icons.cloud_outlined,
+    this.warning = false,
   });
 
   final String title;
   final String body;
   final IconData icon;
 
+  /// Amber warning style (offline, no detection, camera error).
+  final bool warning;
+
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: FixlyColors.mint,
+        color: warning ? FixlyColors.amber : FixlyColors.mint,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: FixlyColors.green),
+          Icon(icon, color: warning ? FixlyColors.rust : FixlyColors.green),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

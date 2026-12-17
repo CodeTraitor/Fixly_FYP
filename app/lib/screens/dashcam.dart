@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import '../widgets.dart';
+import 'states.dart';
 
 /// Dashcam ready state: safety note, GPS/sync status, start button.
 class DashcamReadyScreen extends StatelessWidget {
@@ -54,6 +55,38 @@ class DashcamReadyScreen extends StatelessWidget {
                 );
               },
             ),
+            const SizedBox(height: 28),
+            const Text(
+              'Preview other states',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: FixlyColors.ink,
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                _StateChip(
+                  label: 'Waiting for GPS',
+                  screen: DashcamWaitingGpsScreen(),
+                ),
+                _StateChip(
+                  label: 'Offline ready',
+                  screen: DashcamOfflineReadyScreen(),
+                ),
+                _StateChip(
+                  label: 'Live offline',
+                  screen: DashcamLiveOfflineScreen(),
+                ),
+                _StateChip(
+                  label: 'Camera error',
+                  screen: DashcamErrorScreen(),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -63,7 +96,10 @@ class DashcamReadyScreen extends StatelessWidget {
 
 /// Live dashcam: mock detection overlay, counters, GPS/sync indicators.
 class DashcamLiveScreen extends StatelessWidget {
-  const DashcamLiveScreen({super.key});
+  const DashcamLiveScreen({super.key, this.offline = false});
+
+  /// Offline variant: detections queue on device, sync is paused.
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
@@ -183,33 +219,52 @@ class DashcamLiveScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 18),
-            const Row(
+            Row(
               children: [
-                Expanded(child: _CounterCard(value: '2', label: 'Detections')),
-                SizedBox(width: 14),
-                Expanded(child: _CounterCard(value: '0', label: 'In queue')),
+                const Expanded(
+                  child: _CounterCard(value: '2', label: 'Detections'),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: _CounterCard(
+                    value: offline ? '2' : '0',
+                    label: 'In queue',
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 20),
-            const Row(
+            Row(
               children: [
-                Icon(Icons.location_on_outlined, color: Color(0xFFA9E2BD)),
-                SizedBox(width: 8),
-                Text(
+                const Icon(
+                  Icons.location_on_outlined,
+                  color: Color(0xFFA9E2BD),
+                ),
+                const SizedBox(width: 8),
+                const Text(
                   'GPS active',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: Color(0xFFA9E2BD),
                   ),
                 ),
-                SizedBox(width: 28),
-                Icon(Icons.cloud_outlined, color: Color(0xFFA9E2BD)),
-                SizedBox(width: 8),
-                Text(
-                  'Sync connected',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFFA9E2BD),
+                const SizedBox(width: 28),
+                Icon(
+                  offline ? Icons.cloud_off_outlined : Icons.cloud_outlined,
+                  color: offline
+                      ? const Color(0xFFF2C894)
+                      : const Color(0xFFA9E2BD),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    offline ? 'Offline · saving on device' : 'Sync connected',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: offline
+                          ? const Color(0xFFF2C894)
+                          : const Color(0xFFA9E2BD),
+                    ),
                   ),
                 ),
               ],
@@ -314,6 +369,32 @@ class DashcamSummaryScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Tappable chip on the ready screen that previews another dashcam state.
+class _StateChip extends StatelessWidget {
+  const _StateChip({required this.label, required this.screen});
+
+  final String label;
+  final Widget screen;
+
+  @override
+  Widget build(BuildContext context) {
+    return ActionChip(
+      label: Text(label),
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: FixlyColors.line),
+      labelStyle: const TextStyle(
+        fontWeight: FontWeight.w700,
+        color: FixlyColors.green,
+      ),
+      onPressed: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => screen),
+        );
+      },
     );
   }
 }
