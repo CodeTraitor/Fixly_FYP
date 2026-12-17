@@ -1,5 +1,9 @@
-import { useState } from 'react';
-import type { Route, Workspace } from './data';
+import { useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import type { Route } from './data';
+import { auth, fetchUserProfile, workspaceForRole } from './firebase';
+import type { UserProfile } from './firebase';
+import { Brand } from './components/Icon';
 import Sidebar from './components/Sidebar';
 import SignIn from './pages/SignIn';
 import {
@@ -24,24 +28,79 @@ const pageTitles: Record<string, string> = {
   audit: 'Audit log',
 };
 
+type AuthState =
+  | { status: 'loading' }
+  | { status: 'signedOut' }
+  | { status: 'signedIn'; profile: UserProfile };
+
 export default function App() {
-  const [signedIn, setSignedIn] = useState(false);
+  const [authState, setAuthState] = useState<AuthState>({ status: 'loading' });
+  const [notice, setNotice] = useState<string | null>(null);
   const [route, setRoute] = useState<Route>({ workspace: 'department', page: 'overview' });
 
-  if (!signedIn) {
+  // Firebase Auth persists the session, so a returning user with a valid
+  // dashboard role goes straight to their workspace. The role comes from
+  // the Firestore users/{uid} document: admin -> administration,
+  // officer/employee -> department. Citizens and accounts without a
+  // profile document have no dashboard access and are signed back out.
+  useEffect(() => {
+    let cancelled = false;
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        if (!cancelled) setAuthState({ status: 'signedOut' });
+        return;
+      }
+      try {
+        const profile = await fetchUserProfile(user.uid);
+        const workspace = workspaceForRole(profile?.role);
+        if (!profile || !workspace) {
+          await signOut(auth);
+          if (!cancelled) {
+            setNotice('This account does not have dashboard access');
+            setAuthState({ status: 'signedOut' });
+          }
+          return;
+        }
+        if (!cancelled) {
+          setNotice(null);
+          setRoute({ workspace, page: 'overview' });
+          setAuthState({ status: 'signedIn', profile });
+        }
+      } catch {
+        await signOut(auth).catch(() => undefined);
+        if (!cancelled) {
+          setNotice('Could not verify your account access. Please try again.');
+          setAuthState({ status: 'signedOut' });
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, []);
+
+  if (authState.status === 'loading') {
     return (
-      <SignIn onSignIn={(workspace: Workspace) => {
-        setRoute({ workspace, page: 'overview' });
-        setSignedIn(true);
-      }} />
+      <main className="sign-in">
+        <section className="sign-in-card">
+          <Brand />
+          <p className="sign-in-note">Checking your session…</p>
+        </section>
+      </main>
     );
+  }
+
+  if (authState.status === 'signedOut') {
+    return <SignIn notice={notice} clearNotice={() => setNotice(null)} />;
   }
 
   const isDept = route.workspace === 'department';
 
   return (
     <div className="app-shell">
-      <Sidebar route={route} navigate={setRoute} onSignOut={() => setSignedIn(false)} />
+      <Sidebar route={route} navigate={setRoute} profile={authState.profile}
+        onSignOut={() => setAuthState({ status: 'signedOut' })} />
       <div className="main-column">
         <header className="topbar">
           <span className="breadcrumb">

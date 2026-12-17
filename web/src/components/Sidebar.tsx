@@ -1,5 +1,20 @@
+import { useState } from 'react';
+import { signOut } from 'firebase/auth';
 import type { Navigate, Route } from '../data';
+import { auth } from '../firebase';
+import type { UserProfile } from '../firebase';
 import Icon, { Brand } from './Icon';
+
+const roleLabels: Record<string, string> = {
+  admin: 'System administrator',
+  officer: 'Department officer',
+  employee: 'Field employee',
+};
+
+function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((part) => part[0].toUpperCase()).join('') || '?';
+}
 
 interface NavItem { page: string; label: string; icon: string; match?: string[] }
 
@@ -23,17 +38,19 @@ const adminNav: NavItem[] = [
   { page: 'audit', label: 'Audit log', icon: 'clock' },
 ];
 
-export default function Sidebar({ route, navigate, onSignOut }: {
-  route: Route; navigate: Navigate; onSignOut: () => void;
+export default function Sidebar({ route, navigate, profile, onSignOut }: {
+  route: Route; navigate: Navigate; profile: UserProfile; onSignOut: () => void;
 }) {
+  const [signingOut, setSigningOut] = useState(false);
   const isDept = route.workspace === 'department';
   const nav = isDept ? departmentNav : adminNav;
+  const displayName = profile.name || profile.email || 'Fixly user';
   return (
     <aside className="sidebar">
       <Brand light />
       <div className="sidebar-workspace">
-        <strong>{isDept ? 'Roads Department' : 'System administration'}</strong>
-        <span>{isDept ? 'Lahore · Department workspace' : 'Fixly administration'}</span>
+        <strong>{isDept ? (profile.department || 'Department workspace') : 'System administration'}</strong>
+        <span>{isDept ? 'Department workspace' : 'Fixly administration'}</span>
       </div>
       <nav>
         {nav.map((item) => {
@@ -48,13 +65,21 @@ export default function Sidebar({ route, navigate, onSignOut }: {
       </nav>
       <div className="sidebar-footer">
         <div className="sidebar-user">
-          <span className="avatar">{isDept ? 'NR' : 'SK'}</span>
+          <span className="avatar">{initials(displayName)}</span>
           <span>
-            <strong>{isDept ? 'Nadia Raza' : 'Sara Khan'}</strong>
-            <small>{isDept ? 'Department officer' : 'System administrator'}</small>
+            <strong>{displayName}</strong>
+            <small>{roleLabels[profile.role ?? ''] ?? profile.role ?? ''}</small>
           </span>
         </div>
-        <button className="sign-out" onClick={onSignOut}>Sign out</button>
+        <button className="sign-out" disabled={signingOut} onClick={async () => {
+          setSigningOut(true);
+          try {
+            await signOut(auth);
+          } finally {
+            // App's onAuthStateChanged listener also returns to sign-in.
+            onSignOut();
+          }
+        }}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
       </div>
     </aside>
   );

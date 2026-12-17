@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../services/auth_service.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'auth.dart';
@@ -9,7 +10,10 @@ import 'report_details.dart';
 
 /// Citizen shell with Home / Reports / Account bottom navigation.
 class CitizenShell extends StatefulWidget {
-  const CitizenShell({super.key});
+  const CitizenShell({super.key, this.authService, this.profile});
+
+  final AuthService? authService;
+  final AuthUserProfile? profile;
 
   @override
   State<CitizenShell> createState() => _CitizenShellState();
@@ -26,7 +30,10 @@ class _CitizenShellState extends State<CitizenShell> {
         children: [
           const CitizenHomeScreen(),
           MyReportsScreen(onGoHome: () => setState(() => _index = 0)),
-          const CitizenAccountScreen(),
+          CitizenAccountScreen(
+            authService: widget.authService,
+            profile: widget.profile,
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -326,26 +333,67 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
   }
 }
 
-class CitizenAccountScreen extends StatelessWidget {
-  const CitizenAccountScreen({super.key});
+class CitizenAccountScreen extends StatefulWidget {
+  const CitizenAccountScreen({super.key, this.authService, this.profile});
+
+  final AuthService? authService;
+  final AuthUserProfile? profile;
+
+  @override
+  State<CitizenAccountScreen> createState() => _CitizenAccountScreenState();
+}
+
+class _CitizenAccountScreenState extends State<CitizenAccountScreen> {
+  late final AuthService _auth = widget.authService ?? FirebaseAuthService();
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _signOut() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _auth.signOut();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => SignInScreen(authService: _auth),
+        ),
+        (route) => false,
+      );
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Something went wrong. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final profile = widget.profile;
+    final displayName = (profile == null || profile.name.isEmpty)
+        ? 'Mahad Akbar'
+        : profile.name;
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
           const FixlyLogo(),
           const SizedBox(height: 28),
-          const SectionHeader(
+          SectionHeader(
             title: 'Account',
-            subtitle: 'Mahad Akbar · Citizen',
+            subtitle: '$displayName · Citizen',
           ),
           const SizedBox(height: 24),
-          const DetailRow(
+          DetailRow(
             icon: Icons.mail_outline,
             title: 'Email',
-            subtitle: 'mahad@example.com',
+            subtitle: profile?.email ?? 'mahad@example.com',
           ),
           const SizedBox(height: 12),
           const DetailRow(
@@ -360,14 +408,19 @@ class CitizenAccountScreen extends StatelessWidget {
             subtitle: 'Repair updates and verification requests',
           ),
           const SizedBox(height: 28),
+          if (_error != null) ...[
+            InfoBanner(
+              title: 'Could not sign out',
+              body: _error!,
+              icon: Icons.error_outline,
+              warning: true,
+            ),
+            const SizedBox(height: 16),
+          ],
           SecondaryButton(
-            label: 'Sign out',
-            onPressed: () {
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
-                (route) => false,
-              );
-            },
+            label: _busy ? 'Signing out…' : 'Sign out',
+            loading: _busy,
+            onPressed: _busy ? null : _signOut,
           ),
         ],
       ),

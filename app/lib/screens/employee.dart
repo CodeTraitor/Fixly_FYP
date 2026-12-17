@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../services/auth_service.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'auth.dart';
 
 /// Employee shell with Tasks / Account bottom navigation.
 class EmployeeShell extends StatefulWidget {
-  const EmployeeShell({super.key});
+  const EmployeeShell({super.key, this.authService, this.profile});
+
+  final AuthService? authService;
+  final AuthUserProfile? profile;
 
   @override
   State<EmployeeShell> createState() => _EmployeeShellState();
@@ -21,7 +25,13 @@ class _EmployeeShellState extends State<EmployeeShell> {
     return Scaffold(
       body: IndexedStack(
         index: _index,
-        children: const [EmployeeTasksScreen(), EmployeeAccountScreen()],
+        children: [
+          const EmployeeTasksScreen(),
+          EmployeeAccountScreen(
+            authService: widget.authService,
+            profile: widget.profile,
+          ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
@@ -264,42 +274,95 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
   }
 }
 
-class EmployeeAccountScreen extends StatelessWidget {
-  const EmployeeAccountScreen({super.key});
+class EmployeeAccountScreen extends StatefulWidget {
+  const EmployeeAccountScreen({super.key, this.authService, this.profile});
+
+  final AuthService? authService;
+  final AuthUserProfile? profile;
+
+  @override
+  State<EmployeeAccountScreen> createState() => _EmployeeAccountScreenState();
+}
+
+class _EmployeeAccountScreenState extends State<EmployeeAccountScreen> {
+  late final AuthService _auth = widget.authService ?? FirebaseAuthService();
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _signOut() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _auth.signOut();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => SignInScreen(authService: _auth),
+        ),
+        (route) => false,
+      );
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Something went wrong. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final profile = widget.profile;
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
           const FixlyLogo(),
           const SizedBox(height: 28),
-          const SectionHeader(
+          SectionHeader(
             title: 'Account',
-            subtitle: 'Field employee · Roads Department',
+            subtitle: profile == null
+                ? 'Field employee · Roads Department'
+                : '${profile.name.isEmpty ? 'Field employee' : profile.name}'
+                    ' · Employee',
           ),
           const SizedBox(height: 24),
-          const DetailRow(
-            icon: Icons.badge_outlined,
-            title: 'Employee ID',
-            subtitle: 'EMP-1042',
-          ),
-          const SizedBox(height: 12),
-          const DetailRow(
-            icon: Icons.apartment_outlined,
-            title: 'Department',
-            subtitle: 'Roads Department, Lahore',
-          ),
+          if (profile == null) ...[
+            const DetailRow(
+              icon: Icons.badge_outlined,
+              title: 'Employee ID',
+              subtitle: 'EMP-1042',
+            ),
+            const SizedBox(height: 12),
+            const DetailRow(
+              icon: Icons.apartment_outlined,
+              title: 'Department',
+              subtitle: 'Roads Department, Lahore',
+            ),
+          ] else
+            DetailRow(
+              icon: Icons.mail_outline,
+              title: 'Email',
+              subtitle: profile.email,
+            ),
           const SizedBox(height: 28),
+          if (_error != null) ...[
+            InfoBanner(
+              title: 'Could not sign out',
+              body: _error!,
+              icon: Icons.error_outline,
+              warning: true,
+            ),
+            const SizedBox(height: 16),
+          ],
           SecondaryButton(
-            label: 'Sign out',
-            onPressed: () {
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
-                (route) => false,
-              );
-            },
+            label: _busy ? 'Signing out…' : 'Sign out',
+            loading: _busy,
+            onPressed: _busy ? null : _signOut,
           ),
         ],
       ),

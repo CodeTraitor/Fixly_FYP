@@ -1,6 +1,8 @@
 // Mock data for the Fixly web interface.
-// Values mirror the wireframe dashboards (web-01 … web-23). No backend yet:
-// replace these exports with Firebase/API calls when the backend is wired.
+// Values mirror the wireframe dashboards (web-01 … web-23). Sign-in is real
+// Firebase Auth + Firestore (src/firebase.ts), but reports/tasks below are
+// still mock: replace these exports with Firestore queries when live data
+// is wired.
 
 export type Workspace = 'department' | 'admin';
 

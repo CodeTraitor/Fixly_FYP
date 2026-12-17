@@ -51,11 +51,15 @@ class PrimaryButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.loading = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+
+  /// Shows a spinner in place of [icon] while an action is in flight.
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +68,18 @@ class PrimaryButton extends StatelessWidget {
       height: 58,
       child: FilledButton.icon(
         onPressed: onPressed,
-        icon: icon == null ? const SizedBox.shrink() : Icon(icon, size: 22),
+        icon: loading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: FixlyColors.dark,
+                ),
+              )
+            : icon == null
+                ? const SizedBox.shrink()
+                : Icon(icon, size: 22),
         label: Text(
           label,
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
@@ -87,10 +102,14 @@ class SecondaryButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.loading = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
+
+  /// Shows a spinner before the label while an action is in flight.
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -106,10 +125,33 @@ class SecondaryButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(18),
           ),
         ),
-        child: Text(
-          label,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
+        child: loading
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: FixlyColors.green,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              )
+            : Text(
+                label,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
       ),
     );
   }
