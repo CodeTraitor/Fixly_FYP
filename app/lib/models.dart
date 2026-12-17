@@ -1,39 +1,125 @@
-// Mock models and data for the interface build.
+// Report / task models shared by the mock interface states and the
+// real Firestore reports flow (`lib/services/report_service.dart` maps
+// `reports/{id}` documents onto [Report]).
 //
-// These mirror the wireframe mockups. No backend is wired yet: when Firebase
-// lands, these classes become the shape of the Firestore documents.
+// [ReportStatus.submitted], [ReportStatus.inProgress],
+// [ReportStatus.awaitingVerification] and [ReportStatus.reopened] are
+// the live lifecycle states stored in Firestore; `queued`, `inReview`
+// and `syncBlocked` remain for the still-mock dashcam/offline states.
 
-enum ReportStatus { queued, assigned, inReview, syncBlocked, verified }
+enum ReportStatus {
+  queued,
+  submitted,
+  assigned,
+  inProgress,
+  awaitingVerification,
+  verified,
+  reopened,
+  inReview,
+  syncBlocked,
+}
 
 extension ReportStatusLabel on ReportStatus {
   String get label {
     switch (this) {
       case ReportStatus.queued:
         return 'Queued';
+      case ReportStatus.submitted:
+        return 'Submitted';
       case ReportStatus.assigned:
         return 'Assigned';
+      case ReportStatus.inProgress:
+        return 'In progress';
+      case ReportStatus.awaitingVerification:
+        return 'Awaiting verification';
+      case ReportStatus.verified:
+        return 'Verified';
+      case ReportStatus.reopened:
+        return 'Reopened';
       case ReportStatus.inReview:
         return 'In review';
       case ReportStatus.syncBlocked:
         return 'Sync blocked';
-      case ReportStatus.verified:
-        return 'Verified';
     }
   }
 
-  /// Tab buckets used on the My Reports screen.
-  String get tab {
+  /// Value written to Firestore `reports/{id}.status`, or null for the
+  /// mock-only states that never reach the backend.
+  String? get firestoreValue {
     switch (this) {
-      case ReportStatus.queued:
-        return 'Queued';
-      case ReportStatus.syncBlocked:
-        return 'Blocked';
+      case ReportStatus.submitted:
+        return 'submitted';
       case ReportStatus.assigned:
-      case ReportStatus.inReview:
+        return 'assigned';
+      case ReportStatus.inProgress:
+        return 'in_progress';
+      case ReportStatus.awaitingVerification:
+        return 'awaiting_verification';
       case ReportStatus.verified:
-        return 'Synced';
+        return 'verified';
+      case ReportStatus.reopened:
+        return 'reopened';
+      case ReportStatus.queued:
+      case ReportStatus.inReview:
+      case ReportStatus.syncBlocked:
+        return null;
     }
   }
+
+  /// Tab buckets used on the My Reports screen
+  /// (All / Active / Awaiting / Verified).
+  String get tab {
+    switch (this) {
+      case ReportStatus.awaitingVerification:
+        return 'Awaiting';
+      case ReportStatus.verified:
+        return 'Verified';
+      case ReportStatus.queued:
+      case ReportStatus.submitted:
+      case ReportStatus.assigned:
+      case ReportStatus.inProgress:
+      case ReportStatus.reopened:
+      case ReportStatus.inReview:
+      case ReportStatus.syncBlocked:
+        return 'Active';
+    }
+  }
+
+  /// Tab buckets used on the employee Assigned tasks screen
+  /// (Assigned / In progress / Completed).
+  String get taskTab {
+    switch (this) {
+      case ReportStatus.inProgress:
+      case ReportStatus.awaitingVerification:
+        return 'In progress';
+      case ReportStatus.verified:
+        return 'Completed';
+      case ReportStatus.queued:
+      case ReportStatus.submitted:
+      case ReportStatus.assigned:
+      case ReportStatus.reopened:
+      case ReportStatus.inReview:
+      case ReportStatus.syncBlocked:
+        return 'Assigned';
+    }
+  }
+}
+
+/// One entry of a report's Firestore `history` array.
+class ReportHistoryEntry {
+  const ReportHistoryEntry({
+    required this.status,
+    this.at,
+    this.by,
+    this.note,
+  });
+
+  final ReportStatus status;
+  final DateTime? at;
+
+  /// Display name of whoever made the change (citizen or employee).
+  final String? by;
+  final String? note;
 }
 
 class Report {
@@ -47,24 +133,74 @@ class Report {
     this.severity,
     this.department,
     this.note,
+    this.description,
+    this.citizenId,
+    this.citizenName,
+    this.assignedEmployeeId,
+    this.assignedEmployeeName,
+    this.createdAt,
+    this.updatedAt,
+    this.history = const [],
   });
 
+  /// Firestore document id for real reports, wireframe id for mocks.
   final String id;
   final String category;
   final String capturedLabel;
-  final String source; // Dashcam or Photo
+  final String source; // Photo, Manual or Dashcam (display label)
   final ReportStatus status;
+
+  /// Locality for real reports; locality + GPS note for mocks.
   final String locationLabel;
 
-  /// 0-100, null while the two AI reviews are still pending.
+  /// 0-100, null while severity has not been scored yet.
   final int? severity;
   final String? department;
   final String? note;
 
-  String get title => '$category · $id';
+  /// Citizen-written description (real reports only).
+  final String? description;
+  final String? citizenId;
+  final String? citizenName;
+  final String? assignedEmployeeId;
+  final String? assignedEmployeeName;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final List<ReportHistoryEntry> history;
+
+  /// Short human-facing form of [id]: mock ids are already short,
+  /// Firestore ids are shown as their first six characters, uppercased.
+  String get shortId => id.length <= 8 ? id : id.substring(0, 6).toUpperCase();
+
+  String get title => '$category · $shortId';
   String get meta => '$capturedLabel · $source';
   String get severityLabel =>
       severity == null ? 'Severity pending' : 'Severity $severity/100';
+
+  Report copyWith({
+    ReportStatus? status,
+    List<ReportHistoryEntry>? history,
+  }) {
+    return Report(
+      id: id,
+      category: category,
+      capturedLabel: capturedLabel,
+      source: source,
+      status: status ?? this.status,
+      locationLabel: locationLabel,
+      severity: severity,
+      department: department,
+      note: note,
+      description: description,
+      citizenId: citizenId,
+      citizenName: citizenName,
+      assignedEmployeeId: assignedEmployeeId,
+      assignedEmployeeName: assignedEmployeeName,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      history: history ?? this.history,
+    );
+  }
 }
 
 const List<Report> mockReports = [

@@ -3,7 +3,13 @@ export default function Chart({ labels, primary, secondary }: {
   labels: string[]; primary: number[]; secondary?: number[];
 }) {
   const w = 640, h = 240, padL = 36, padR = 12, padT = 14, padB = 30;
-  const max = Math.ceil(Math.max(...primary, ...(secondary ?? [])) / 20) * 20;
+  // Small live counts get a finer scale; large series keep the original
+  // round-to-20 axis. The floor of 5 also avoids dividing by zero when a
+  // department has received no reports yet.
+  const rawMax = Math.max(...primary, ...(secondary ?? []), 0);
+  const max = rawMax <= 20
+    ? Math.max(4, Math.ceil(rawMax / 4) * 4)
+    : Math.ceil(rawMax / 20) * 20;
   const x = (i: number) => padL + (i * (w - padL - padR)) / (labels.length - 1);
   const y = (v: number) => padT + (1 - v / max) * (h - padT - padB);
   const line = (series: number[]) => series.map((v, i) => `${x(i)},${y(v)}`).join(' ');

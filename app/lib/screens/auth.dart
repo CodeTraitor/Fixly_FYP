@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
+import '../services/report_service.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'citizen.dart';
@@ -11,10 +12,22 @@ export '../services/auth_service.dart' show UserRole;
 bool _looksLikeEmail(String value) =>
     RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim());
 
-Widget _homeFor(AuthService auth, AuthUserProfile profile) =>
+Widget _homeFor(
+  AuthService auth,
+  AuthUserProfile profile,
+  ReportService? reportService,
+) =>
     profile.role == UserRole.citizen
-        ? CitizenShell(authService: auth, profile: profile)
-        : EmployeeShell(authService: auth, profile: profile);
+        ? CitizenShell(
+            authService: auth,
+            profile: profile,
+            reportService: reportService,
+          )
+        : EmployeeShell(
+            authService: auth,
+            profile: profile,
+            reportService: reportService,
+          );
 
 /// Splash: dark green, logo, tagline, then sign-in.
 ///
@@ -23,9 +36,10 @@ Widget _homeFor(AuthService auth, AuthUserProfile profile) =>
 /// and routed by role. Without a service — widget/golden tests pump
 /// it directly — it stays a static splash and never touches Firebase.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key, this.authService});
+  const SplashScreen({super.key, this.authService, this.reportService});
 
   final AuthService? authService;
+  final ReportService? reportService;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -53,7 +67,8 @@ class _SplashScreenState extends State<SplashScreen> {
       if (!mounted) return;
       if (profile != null) {
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(builder: (_) => _homeFor(auth, profile)),
+          MaterialPageRoute<void>(
+              builder: (_) => _homeFor(auth, profile, widget.reportService)),
         );
         return;
       }
@@ -116,8 +131,10 @@ class _SplashScreenState extends State<SplashScreen> {
                     : () {
                         Navigator.of(context).pushReplacement(
                           MaterialPageRoute<void>(
-                            builder: (_) =>
-                                SignInScreen(authService: widget.authService),
+                            builder: (_) => SignInScreen(
+                              authService: widget.authService,
+                              reportService: widget.reportService,
+                            ),
                           ),
                         );
                       },
@@ -141,9 +158,10 @@ class _SplashScreenState extends State<SplashScreen> {
 }
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, this.authService});
+  const SignInScreen({super.key, this.authService, this.reportService});
 
   final AuthService? authService;
+  final ReportService? reportService;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -189,7 +207,8 @@ class _SignInScreenState extends State<SignInScreen> {
       );
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => _homeFor(_auth, profile)),
+        MaterialPageRoute<void>(
+            builder: (_) => _homeFor(_auth, profile, widget.reportService)),
       );
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -303,7 +322,10 @@ class _SignInScreenState extends State<SignInScreen> {
                     : () {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => SignUpScreen(authService: _auth),
+                            builder: (_) => SignUpScreen(
+                              authService: _auth,
+                              reportService: widget.reportService,
+                            ),
                           ),
                         );
                       },
@@ -326,9 +348,10 @@ class _SignInScreenState extends State<SignInScreen> {
 /// Citizen-only sign-up. Employee accounts are created by the department
 /// administrator, so there is no employee sign-up path in the app.
 class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({super.key, this.authService});
+  const SignUpScreen({super.key, this.authService, this.reportService});
 
   final AuthService? authService;
+  final ReportService? reportService;
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -380,7 +403,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
       );
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => _homeFor(_auth, profile)),
+        MaterialPageRoute<void>(
+            builder: (_) => _homeFor(_auth, profile, widget.reportService)),
         (route) => false,
       );
     } on AuthException catch (e) {

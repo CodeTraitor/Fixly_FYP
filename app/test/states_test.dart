@@ -83,6 +83,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    await tester.ensureVisible(find.text('AI found nothing in this photo?'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('AI found nothing in this photo?'));
     await tester.pumpAndSettle();
     expect(find.text('No issue identified'), findsOneWidget);

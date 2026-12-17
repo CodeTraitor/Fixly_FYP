@@ -11,6 +11,8 @@ import {
   subscribeStaff, updateStaffAccess,
 } from '../staff';
 import type { StaffRecord, StaffRole } from '../staff';
+import { useAllReports } from '../reports';
+import type { LiveReport } from '../reports';
 import Chart from '../components/Chart';
 import DataTable from '../components/DataTable';
 import Icon from '../components/Icon';
@@ -22,8 +24,37 @@ import { EvidencePhoto, Facts, GhostButton, PageHeader, Panel, PrimaryButton, To
 const go = (navigate: Navigate, page: string, id?: string) =>
   navigate({ workspace: 'admin', page, id });
 
+/** Verified within the last 7 days (history entry, else last update). */
+function verifiedThisWeek(report: LiveReport): boolean {
+  if (report.status !== 'verified') return false;
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const verifiedAt = [...report.history].reverse()
+    .find((h) => h.status === 'verified')?.at ?? report.updatedAt;
+  return verifiedAt !== null && verifiedAt.getTime() >= weekAgo;
+}
+
 export function AdminOverview({ navigate }: { navigate: Navigate }) {
   const icons = ['report', 'bolt', 'copy', 'alert'];
+  // Department activity is live: admins may read every report, so count
+  // them per department. Any department name appearing on a report but
+  // not in DEPARTMENTS is listed too, so routing typos surface here.
+  const { data: allReports, error: reportsError } = useAllReports();
+  const departmentNames = [
+    ...DEPARTMENTS,
+    ...[...new Set((allReports ?? []).map((r) => r.department).filter(Boolean))]
+      .filter((name) => !(DEPARTMENTS as readonly string[]).includes(name))
+      .sort(),
+  ];
+  const departmentActivity = departmentNames.map((name) => {
+    const mine = (allReports ?? []).filter((r) => r.department === name);
+    return {
+      name,
+      open: mine.filter((r) => r.status !== 'verified').length,
+      inProgress: mine.filter((r) => r.status === 'in_progress').length,
+      verifiedWeek: mine.filter(verifiedThisWeek).length,
+      status: 'Active',
+    };
+  });
   const activity = [
     { icon: 'bolt', title: 'AI reviews pending', note: 'Two approvals required', count: 18, page: 'ai-review' },
     { icon: 'copy', title: 'Automatic merges', note: 'See score increases', count: 9, page: 'merges' },
@@ -56,17 +87,21 @@ export function AdminOverview({ navigate }: { navigate: Navigate }) {
           </ul>
         </Panel>
       </div>
-      <Panel title="Department activity">
-        <DataTable
-          columns={[
-            { header: 'Department', render: (d) => <strong>{d.name}</strong> },
-            { header: 'Open', render: (d) => d.open },
-            { header: 'In progress', render: (d) => d.inProgress },
-            { header: 'Verified this week', render: (d) => d.verifiedWeek },
-            { header: 'Status', render: (d) => <StatusPill status={d.status} /> },
-          ]}
-          rows={departments}
-          onRowClick={() => go(navigate, 'departments')} />
+      <Panel title="Department activity" subtitle="Live counts from all citizen reports">
+        {reportsError && <p className="notice-error" role="alert">{reportsError}</p>}
+        {!allReports && !reportsError && <p className="muted">Loading live reports…</p>}
+        {allReports && (
+          <DataTable
+            columns={[
+              { header: 'Department', render: (d) => <strong>{d.name}</strong> },
+              { header: 'Open', render: (d) => d.open },
+              { header: 'In progress', render: (d) => d.inProgress },
+              { header: 'Verified this week', render: (d) => d.verifiedWeek },
+              { header: 'Status', render: (d) => <StatusPill status={d.status} /> },
+            ]}
+            rows={departmentActivity}
+            onRowClick={() => go(navigate, 'departments')} />
+        )}
       </Panel>
     </>
   );

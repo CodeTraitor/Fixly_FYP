@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart';
+import '../services/report_service.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'dashcam.dart';
@@ -13,16 +15,32 @@ enum PermissionFlow { dashcam, photoCamera, photoGallery }
 /// Interface only: no real permission is requested yet. Allowing continues
 /// the flow that asked; denying goes to [PermissionRecoveryScreen].
 class CameraPermissionScreen extends StatelessWidget {
-  const CameraPermissionScreen({super.key, this.flow = PermissionFlow.dashcam});
+  const CameraPermissionScreen({
+    super.key,
+    this.flow = PermissionFlow.dashcam,
+    this.reportService,
+    this.profile,
+  });
 
   final PermissionFlow flow;
+
+  /// Passed through to the photo report flow so it can submit a real
+  /// report. The dashcam flow stays mock for now and ignores these.
+  final ReportService? reportService;
+  final AuthUserProfile? profile;
 
   void _allowed(BuildContext context) {
     final next = switch (flow) {
       PermissionFlow.dashcam => const LocationPermissionScreen(),
-      PermissionFlow.photoCamera => const PhotoCaptureScreen(),
-      PermissionFlow.photoGallery =>
-        const PhotoCaptureScreen(fromGallery: true),
+      PermissionFlow.photoCamera => PhotoCaptureScreen(
+          reportService: reportService,
+          profile: profile,
+        ),
+      PermissionFlow.photoGallery => PhotoCaptureScreen(
+          fromGallery: true,
+          reportService: reportService,
+          profile: profile,
+        ),
     };
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => next),
@@ -486,7 +504,10 @@ class _DashcamSetupState extends StatelessWidget {
 
 /// Photo analysed but no issue identified (20): retake or report manually.
 class PhotoNoDetectionScreen extends StatelessWidget {
-  const PhotoNoDetectionScreen({super.key});
+  const PhotoNoDetectionScreen({super.key, this.reportService, this.profile});
+
+  final ReportService? reportService;
+  final AuthUserProfile? profile;
 
   @override
   Widget build(BuildContext context) {
@@ -513,7 +534,10 @@ class PhotoNoDetectionScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.of(context).pushReplacement(
                   MaterialPageRoute<void>(
-                    builder: (_) => const PhotoCaptureScreen(),
+                    builder: (_) => PhotoCaptureScreen(
+                      reportService: reportService,
+                      profile: profile,
+                    ),
                   ),
                 );
               },
@@ -524,7 +548,11 @@ class PhotoNoDetectionScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.of(context).pushReplacement(
                   MaterialPageRoute<void>(
-                    builder: (_) => const PhotoCaptureScreen(fromGallery: true),
+                    builder: (_) => PhotoCaptureScreen(
+                      fromGallery: true,
+                      reportService: reportService,
+                      profile: profile,
+                    ),
                   ),
                 );
               },
@@ -532,10 +560,15 @@ class PhotoNoDetectionScreen extends StatelessWidget {
             const SizedBox(height: 12),
             TextButton(
               onPressed: () {
-                // Manual path: citizen picks the category themselves.
+                // Manual path: citizen picks the category themselves;
+                // submits with source `manual`.
                 Navigator.of(context).pushReplacement(
                   MaterialPageRoute<void>(
-                    builder: (_) => const PhotoAiReviewScreen(),
+                    builder: (_) => PhotoAiReviewScreen(
+                      reportService: reportService,
+                      profile: profile,
+                      manual: true,
+                    ),
                   ),
                 );
               },

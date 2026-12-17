@@ -165,16 +165,7 @@ class StatusPill extends StatelessWidget {
   final PillTone tone;
 
   factory StatusPill.forReport(ReportStatus status) {
-    switch (status) {
-      case ReportStatus.assigned:
-      case ReportStatus.verified:
-        return StatusPill(label: status.label, tone: PillTone.green);
-      case ReportStatus.queued:
-      case ReportStatus.inReview:
-        return StatusPill(label: status.label, tone: PillTone.amber);
-      case ReportStatus.syncBlocked:
-        return StatusPill(label: status.label, tone: PillTone.blocked);
-    }
+    return StatusPill(label: status.label, tone: pillToneForStatus(status));
   }
 
   factory StatusPill.forTask(TaskStatus status) {
@@ -214,6 +205,26 @@ class StatusPill extends StatelessWidget {
 }
 
 enum PillTone { green, amber, blocked }
+
+/// Status -> pill tone mapping. Pure and unit tested: settled/good
+/// states are green, waiting/working states amber, and states that
+/// need attention (reopened, sync blocked) use the blocked tone.
+PillTone pillToneForStatus(ReportStatus status) {
+  switch (status) {
+    case ReportStatus.assigned:
+    case ReportStatus.verified:
+      return PillTone.green;
+    case ReportStatus.queued:
+    case ReportStatus.submitted:
+    case ReportStatus.inProgress:
+    case ReportStatus.awaitingVerification:
+    case ReportStatus.inReview:
+      return PillTone.amber;
+    case ReportStatus.reopened:
+    case ReportStatus.syncBlocked:
+      return PillTone.blocked;
+  }
+}
 
 class SectionHeader extends StatelessWidget {
   const SectionHeader({super.key, required this.title, this.subtitle});

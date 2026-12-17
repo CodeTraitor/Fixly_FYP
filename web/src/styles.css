@@ -55,7 +55,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--green); out
   background: #fbeae4; color: #8a3b1e; border: 1px solid #f0c9b8;
   border-radius: 10px; padding: 0.65rem 0.85rem; font-size: 0.9rem; font-weight: 600;
 }
-.btn-primary:disabled, .sign-out:disabled { opacity: 0.65; cursor: wait; }
+.btn-primary:disabled, .btn-ghost:disabled, .sign-out:disabled { opacity: 0.65; cursor: wait; }
 
 /* ---------- Buttons ---------- */
 .btn-primary {
@@ -236,7 +236,7 @@ tbody tr.clickable:hover { background: #f7faf5; }
 .form-grid .button-row { grid-column: 1 / -1; margin-top: 0.2rem; }
 
 .evidence { margin: 0.8rem 0 0; }
-.evidence svg { width: 100%; height: auto; border-radius: 16px; display: block; }
+.evidence svg, .evidence img { width: 100%; height: auto; border-radius: 16px; display: block; }
 .evidence figcaption { color: var(--sub); font-size: 0.9rem; margin-top: 0.6rem; }
 
 .bar-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 1rem; }

@@ -2,16 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../services/auth_service.dart';
+import '../services/report_service.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'auth.dart';
 
 /// Employee shell with Tasks / Account bottom navigation.
 class EmployeeShell extends StatefulWidget {
-  const EmployeeShell({super.key, this.authService, this.profile});
+  const EmployeeShell({
+    super.key,
+    this.authService,
+    this.profile,
+    this.reportService,
+  });
 
   final AuthService? authService;
   final AuthUserProfile? profile;
+
+  /// When injected with [profile], tasks are live reports assigned
+  /// to this employee; otherwise the shell shows mock tasks.
+  final ReportService? reportService;
 
   @override
   State<EmployeeShell> createState() => _EmployeeShellState();
@@ -26,10 +36,14 @@ class _EmployeeShellState extends State<EmployeeShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          const EmployeeTasksScreen(),
+          EmployeeTasksScreen(
+            reportService: widget.reportService,
+            profile: widget.profile,
+          ),
           EmployeeAccountScreen(
             authService: widget.authService,
             profile: widget.profile,
+            reportService: widget.reportService,
           ),
         ],
       ),
@@ -54,7 +68,10 @@ class _EmployeeShellState extends State<EmployeeShell> {
 }
 
 class EmployeeTasksScreen extends StatefulWidget {
-  const EmployeeTasksScreen({super.key});
+  const EmployeeTasksScreen({super.key, this.reportService, this.profile});
+
+  final ReportService? reportService;
+  final AuthUserProfile? profile;
 
   @override
   State<EmployeeTasksScreen> createState() => _EmployeeTasksScreenState();
@@ -62,43 +79,78 @@ class EmployeeTasksScreen extends StatefulWidget {
 
 class _EmployeeTasksScreenState extends State<EmployeeTasksScreen> {
   String _tab = 'Assigned';
+  int _retryCount = 0;
 
-  List<RepairTask> get _visible =>
-      mockTasks.where((t) => t.status.tab == _tab).toList();
+  bool get _live => widget.reportService != null && widget.profile != null;
 
   @override
   Widget build(BuildContext context) {
-    final tasks = _visible;
+    if (!_live) return _buildMock();
+    return StreamBuilder<List<Report>>(
+      key: ValueKey(_retryCount),
+      stream: widget.reportService!.watchEmployeeTasks(widget.profile!.uid),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _buildLive(
+            const [],
+            error: 'Could not load your tasks. '
+                'Check your connection and try again.',
+          );
+        }
+        if (!snapshot.hasData) {
+          return const SafeArea(
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return _buildLive(snapshot.data!);
+      },
+    );
+  }
+
+  Widget _header(String subtitle) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const FixlyLogo(),
+        const SizedBox(height: 28),
+        SectionHeader(title: 'Assigned tasks', subtitle: subtitle),
+        const SizedBox(height: 22),
+        FixlyTabs(
+          labels: const ['Assigned', 'In progress', 'Completed'],
+          selected: _tab,
+          onChanged: (tab) => setState(() => _tab = tab),
+        ),
+        const SizedBox(height: 18),
+      ],
+    );
+  }
+
+  Widget _empty() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 48),
+      child: Text(
+        'No tasks here yet.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: FixlyColors.sub),
+      ),
+    );
+  }
+
+  Widget _buildMock() {
+    final tasks = mockTasks.where((t) => t.status.tab == _tab).toList();
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const FixlyLogo(),
-          const SizedBox(height: 28),
-          const SectionHeader(
-            title: 'Assigned tasks',
-            subtitle: 'Roads Department',
-          ),
-          const SizedBox(height: 22),
-          FixlyTabs(
-            labels: const ['Assigned', 'In progress', 'Completed'],
-            selected: _tab,
-            onChanged: (tab) => setState(() => _tab = tab),
-          ),
-          const SizedBox(height: 18),
+          _header('Roads Department'),
           if (tasks.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Text(
-                'No tasks here yet.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: FixlyColors.sub),
-              ),
-            )
+            _empty()
           else
             for (final task in tasks) ...[
               _TaskCard(
-                task: task,
+                title: '${task.title} · ${task.id}',
+                locationLabel: task.locationLabel,
+                pill: StatusPill.forTask(task.status),
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -113,12 +165,67 @@ class _EmployeeTasksScreenState extends State<EmployeeTasksScreen> {
       ),
     );
   }
+
+  Widget _buildLive(List<Report> allTasks, {String? error}) {
+    final tasks = allTasks.where((r) => r.status.taskTab == _tab).toList();
+    final department = allTasks.isEmpty ? null : allTasks.first.department;
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          _header(department ?? 'Reports assigned to you'),
+          if (error != null) ...[
+            InfoBanner(
+              title: 'Tasks unavailable',
+              body: error,
+              icon: Icons.error_outline,
+              warning: true,
+            ),
+            const SizedBox(height: 12),
+            SecondaryButton(
+              label: 'Try again',
+              onPressed: () => setState(() => _retryCount++),
+            ),
+          ] else if (tasks.isEmpty)
+            _empty()
+          else
+            for (final report in tasks) ...[
+              _TaskCard(
+                title: 'Repair ${report.category.toLowerCase()}'
+                    ' · ${report.shortId}',
+                locationLabel: report.locationLabel,
+                pill: StatusPill.forReport(report.status),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TaskDetailsScreen(
+                        report: report,
+                        reportService: widget.reportService,
+                        profile: widget.profile,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 14),
+            ],
+        ],
+      ),
+    );
+  }
 }
 
 class _TaskCard extends StatelessWidget {
-  const _TaskCard({required this.task, required this.onTap});
+  const _TaskCard({
+    required this.title,
+    required this.locationLabel,
+    required this.pill,
+    required this.onTap,
+  });
 
-  final RepairTask task;
+  final String title;
+  final String locationLabel;
+  final StatusPill pill;
   final VoidCallback onTap;
 
   @override
@@ -148,16 +255,16 @@ class _TaskCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${task.title} · ${task.id}',
+                      title,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      task.locationLabel,
+                      locationLabel,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 12),
-                    StatusPill.forTask(task.status),
+                    pill,
                   ],
                 ),
               ),
@@ -171,22 +278,92 @@ class _TaskCard extends StatelessWidget {
 }
 
 /// Task details with start-repair and repair-proof actions.
+///
+/// With a real [report] plus [reportService]/[profile], the actions
+/// write status + history to Firestore: start repair ->
+/// `in_progress`, attach proof (placeholder; Spark has no Storage)
+/// and submit -> `awaiting_verification`. With a mock [task] the
+/// actions only change local state, as in the interface build.
 class TaskDetailsScreen extends StatefulWidget {
-  const TaskDetailsScreen({super.key, required this.task});
+  const TaskDetailsScreen({
+    super.key,
+    this.task,
+    this.report,
+    this.reportService,
+    this.profile,
+  }) : assert(task != null || report != null);
 
-  final RepairTask task;
+  final RepairTask? task;
+  final Report? report;
+  final ReportService? reportService;
+  final AuthUserProfile? profile;
 
   @override
   State<TaskDetailsScreen> createState() => _TaskDetailsScreenState();
 }
 
 class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
-  late TaskStatus _status = widget.task.status;
+  late ReportStatus _status = widget.report?.status ??
+      switch (widget.task!.status) {
+        TaskStatus.assigned => ReportStatus.assigned,
+        TaskStatus.inProgress => ReportStatus.inProgress,
+        TaskStatus.awaitingVerification => ReportStatus.awaitingVerification,
+        TaskStatus.verified => ReportStatus.verified,
+      };
   bool _proofAttached = false;
+  bool _busy = false;
+  String? _error;
+
+  bool get _live =>
+      widget.report != null &&
+      widget.reportService != null &&
+      widget.profile != null;
+
+  String get _title {
+    final report = widget.report;
+    if (report != null) {
+      return 'Repair ${report.category.toLowerCase()} · ${report.shortId}';
+    }
+    return '${widget.task!.title} · ${widget.task!.id}';
+  }
+
+  Future<void> _setStatus(ReportStatus status, String note) async {
+    if (!_live) {
+      setState(() => _status = status);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final profile = widget.profile!;
+      await widget.reportService!.updateStatus(
+        id: widget.report!.id,
+        status: status,
+        by: profile.name.isEmpty ? profile.uid : profile.name,
+        note: note,
+      );
+      if (mounted) setState(() => _status = status);
+    } on ReportException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Something went wrong. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final report = widget.report;
     final task = widget.task;
+    final severity = report?.severity ?? task?.severity;
+    final canStart = _status == ReportStatus.assigned ||
+        _status == ReportStatus.submitted ||
+        _status == ReportStatus.reopened;
     return Scaffold(
       appBar: AppBar(title: const Text('Task details')),
       body: SafeArea(
@@ -194,13 +371,13 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           padding: const EdgeInsets.all(24),
           children: [
             Text(
-              '${task.title} · ${task.id}',
+              _title,
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerLeft,
-              child: StatusPill.forTask(_status),
+              child: StatusPill.forReport(_status),
             ),
             const SizedBox(height: 20),
             const RoadPlaceholder(height: 220),
@@ -208,23 +385,51 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
             DetailRow(
               icon: Icons.location_on_outlined,
               title: 'Location',
-              subtitle: '${task.locationLabel} · Report ${task.reportId}',
+              subtitle: report != null
+                  ? '${report.locationLabel} · Report ${report.shortId}'
+                  : '${task!.locationLabel} · Report ${task.reportId}',
             ),
             const SizedBox(height: 12),
             DetailRow(
               icon: Icons.bolt_outlined,
-              title: 'Severity ${task.severity}/100',
-              subtitle: 'Merged citizen reports raised this score.',
+              title: severity == null
+                  ? 'Severity pending'
+                  : 'Severity $severity/100',
+              subtitle: severity == null
+                  ? 'This report has not been scored yet.'
+                  : 'Merged citizen reports raised this score.',
             ),
-            const SizedBox(height: 24),
-            if (_status == TaskStatus.assigned)
-              PrimaryButton(
-                label: 'Start repair',
-                icon: Icons.construction_outlined,
-                onPressed: () =>
-                    setState(() => _status = TaskStatus.inProgress),
+            if (report?.description != null) ...[
+              const SizedBox(height: 12),
+              DetailRow(
+                icon: Icons.notes_outlined,
+                title: 'Citizen description',
+                subtitle: report!.description!,
               ),
-            if (_status == TaskStatus.inProgress) ...[
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 16),
+              InfoBanner(
+                title: 'Could not update task',
+                body: _error!,
+                icon: Icons.error_outline,
+                warning: true,
+              ),
+            ],
+            const SizedBox(height: 24),
+            if (canStart)
+              PrimaryButton(
+                label: _busy ? 'Updating…' : 'Start repair',
+                icon: Icons.construction_outlined,
+                loading: _busy,
+                onPressed: _busy
+                    ? null
+                    : () => _setStatus(
+                          ReportStatus.inProgress,
+                          'Repair started',
+                        ),
+              ),
+            if (_status == ReportStatus.inProgress) ...[
               const InfoBanner(
                 title: 'Repair proof required',
                 body: 'Attach an after-repair photo before this task can '
@@ -240,11 +445,15 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                 ),
                 const SizedBox(height: 16),
                 PrimaryButton(
-                  label: 'Submit for verification',
+                  label: _busy ? 'Updating…' : 'Submit for verification',
                   icon: Icons.verified_outlined,
-                  onPressed: () => setState(
-                    () => _status = TaskStatus.awaitingVerification,
-                  ),
+                  loading: _busy,
+                  onPressed: _busy
+                      ? null
+                      : () => _setStatus(
+                            ReportStatus.awaitingVerification,
+                            'Repair proof attached; awaiting verification',
+                          ),
                 ),
               ] else
                 PrimaryButton(
@@ -253,14 +462,14 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                   onPressed: () => setState(() => _proofAttached = true),
                 ),
             ],
-            if (_status == TaskStatus.awaitingVerification)
+            if (_status == ReportStatus.awaitingVerification)
               const InfoBanner(
                 title: 'Awaiting verification',
                 body: 'The department and reporting citizen will confirm '
                     'the repair before this task closes.',
                 icon: Icons.schedule_outlined,
               ),
-            if (_status == TaskStatus.verified)
+            if (_status == ReportStatus.verified)
               const InfoBanner(
                 title: 'Repair verified',
                 body: 'This task is complete and the citizen confirmed '
@@ -275,10 +484,16 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
 }
 
 class EmployeeAccountScreen extends StatefulWidget {
-  const EmployeeAccountScreen({super.key, this.authService, this.profile});
+  const EmployeeAccountScreen({
+    super.key,
+    this.authService,
+    this.profile,
+    this.reportService,
+  });
 
   final AuthService? authService;
   final AuthUserProfile? profile;
+  final ReportService? reportService;
 
   @override
   State<EmployeeAccountScreen> createState() => _EmployeeAccountScreenState();
@@ -299,7 +514,10 @@ class _EmployeeAccountScreenState extends State<EmployeeAccountScreen> {
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
-          builder: (_) => SignInScreen(authService: _auth),
+          builder: (_) => SignInScreen(
+            authService: _auth,
+            reportService: widget.reportService,
+          ),
         ),
         (route) => false,
       );

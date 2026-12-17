@@ -113,14 +113,14 @@ export default function App() {
         <main className="content">
           {isDept ? (
             <>
-              {route.page === 'overview' && <DepartmentOverview navigate={setRoute} />}
-              {route.page === 'reports' && <DepartmentReports navigate={setRoute} />}
-              {route.page === 'report-details' && <ReportDetails navigate={setRoute} id={route.id} />}
-              {route.page === 'assignment' && <Assignment navigate={setRoute} id={route.id} />}
-              {route.page === 'map' && <MaintenanceMap navigate={setRoute} />}
-              {route.page === 'employees' && <Employees navigate={setRoute} />}
-              {route.page === 'verification' && <VerificationQueue navigate={setRoute} />}
-              {route.page === 'verify-repair' && <VerifyRepair navigate={setRoute} id={route.id} />}
+              {route.page === 'overview' && <DepartmentOverview navigate={setRoute} profile={authState.profile} />}
+              {route.page === 'reports' && <DepartmentReports navigate={setRoute} profile={authState.profile} />}
+              {route.page === 'report-details' && <ReportDetails navigate={setRoute} profile={authState.profile} id={route.id} />}
+              {route.page === 'assignment' && <Assignment navigate={setRoute} profile={authState.profile} id={route.id} />}
+              {route.page === 'map' && <MaintenanceMap navigate={setRoute} profile={authState.profile} />}
+              {route.page === 'employees' && <Employees navigate={setRoute} profile={authState.profile} />}
+              {route.page === 'verification' && <VerificationQueue navigate={setRoute} profile={authState.profile} />}
+              {route.page === 'verify-repair' && <VerifyRepair navigate={setRoute} profile={authState.profile} id={route.id} />}
             </>
           ) : (
             <>

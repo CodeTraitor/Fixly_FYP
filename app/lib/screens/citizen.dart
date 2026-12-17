@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../services/auth_service.dart';
+import '../services/report_service.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'auth.dart';
@@ -10,10 +11,19 @@ import 'report_details.dart';
 
 /// Citizen shell with Home / Reports / Account bottom navigation.
 class CitizenShell extends StatefulWidget {
-  const CitizenShell({super.key, this.authService, this.profile});
+  const CitizenShell({
+    super.key,
+    this.authService,
+    this.profile,
+    this.reportService,
+  });
 
   final AuthService? authService;
   final AuthUserProfile? profile;
+
+  /// When injected with [profile], reports are live Firestore data;
+  /// otherwise the shell shows the mock interface data.
+  final ReportService? reportService;
 
   @override
   State<CitizenShell> createState() => _CitizenShellState();
@@ -28,11 +38,19 @@ class _CitizenShellState extends State<CitizenShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          const CitizenHomeScreen(),
-          MyReportsScreen(onGoHome: () => setState(() => _index = 0)),
+          CitizenHomeScreen(
+            reportService: widget.reportService,
+            profile: widget.profile,
+          ),
+          MyReportsScreen(
+            onGoHome: () => setState(() => _index = 0),
+            reportService: widget.reportService,
+            profile: widget.profile,
+          ),
           CitizenAccountScreen(
             authService: widget.authService,
             profile: widget.profile,
+            reportService: widget.reportService,
           ),
         ],
       ),
@@ -62,7 +80,10 @@ class _CitizenShellState extends State<CitizenShell> {
 }
 
 class CitizenHomeScreen extends StatelessWidget {
-  const CitizenHomeScreen({super.key});
+  const CitizenHomeScreen({super.key, this.reportService, this.profile});
+
+  final ReportService? reportService;
+  final AuthUserProfile? profile;
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +148,8 @@ class CitizenHomeScreen extends StatelessWidget {
                         label: 'Start dashcam',
                         icon: Icons.add_road,
                         onPressed: () {
+                          // Dashcam flow stays mock for now: it does
+                          // not create Firestore reports yet.
                           Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const CameraPermissionScreen(),
@@ -159,8 +182,10 @@ class CitizenHomeScreen extends StatelessWidget {
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const CameraPermissionScreen(
+                        builder: (_) => CameraPermissionScreen(
                           flow: PermissionFlow.photoCamera,
+                          reportService: reportService,
+                          profile: profile,
                         ),
                       ),
                     );
@@ -175,8 +200,10 @@ class CitizenHomeScreen extends StatelessWidget {
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const CameraPermissionScreen(
+                        builder: (_) => CameraPermissionScreen(
                           flow: PermissionFlow.photoGallery,
+                          reportService: reportService,
+                          profile: profile,
                         ),
                       ),
                     );
@@ -245,12 +272,23 @@ class _PhotoOption extends StatelessWidget {
 }
 
 class MyReportsScreen extends StatefulWidget {
-  const MyReportsScreen({super.key, this.reports = mockReports, this.onGoHome});
+  const MyReportsScreen({
+    super.key,
+    this.reports = mockReports,
+    this.onGoHome,
+    this.reportService,
+    this.profile,
+  });
 
+  /// Mock reports shown when no live service/profile is injected
+  /// (screenshots and interface states).
   final List<Report> reports;
 
   /// Switches the shell back to Home from the empty state.
   final VoidCallback? onGoHome;
+
+  final ReportService? reportService;
+  final AuthUserProfile? profile;
 
   @override
   State<MyReportsScreen> createState() => _MyReportsScreenState();
@@ -259,17 +297,28 @@ class MyReportsScreen extends StatefulWidget {
 class _MyReportsScreenState extends State<MyReportsScreen> {
   String _tab = 'All';
   String _query = '';
+  final _searchController = TextEditingController();
+  int _retryCount = 0;
 
-  List<Report> get _visible {
+  bool get _live => widget.reportService != null && widget.profile != null;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Report> _visible(List<Report> reports) {
     final byTab = _tab == 'All'
-        ? widget.reports
-        : widget.reports.where((r) => r.status.tab == _tab).toList();
+        ? reports
+        : reports.where((r) => r.status.tab == _tab).toList();
     final query = _query.trim().toLowerCase();
     if (query.isEmpty) return byTab;
     return byTab
         .where(
           (r) =>
               r.title.toLowerCase().contains(query) ||
+              r.id.toLowerCase().contains(query) ||
               r.locationLabel.toLowerCase().contains(query) ||
               r.status.label.toLowerCase().contains(query),
         )
@@ -278,7 +327,38 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final reports = _visible;
+    if (!_live) return _buildList(widget.reports, mock: true);
+    return StreamBuilder<List<Report>>(
+      // _retryCount in the key restarts the stream after an error.
+      key: ValueKey(_retryCount),
+      stream: widget.reportService!.watchMyReports(widget.profile!.uid),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _buildList(
+            const [],
+            error: 'Could not load your reports. '
+                'Check your connection and try again.',
+          );
+        }
+        if (!snapshot.hasData) {
+          return const SafeArea(
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return _buildList(snapshot.data!);
+      },
+    );
+  }
+
+  Widget _buildList(
+    List<Report> allReports, {
+    bool mock = false,
+    String? error,
+  }) {
+    final reports = _visible(allReports);
+    final awaiting = allReports
+        .where((r) => r.status == ReportStatus.awaitingVerification)
+        .length;
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(24),
@@ -289,12 +369,13 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
           ),
           const SizedBox(height: 22),
           FixlyTabs(
-            labels: const ['All', 'Queued', 'Synced', 'Blocked'],
+            labels: const ['All', 'Active', 'Awaiting', 'Verified'],
             selected: _tab,
             onChanged: (tab) => setState(() => _tab = tab),
           ),
           const SizedBox(height: 18),
           TextField(
+            controller: _searchController,
             onChanged: (value) => setState(() => _query = value),
             decoration: const InputDecoration(
               hintText: 'Search reports or localities',
@@ -302,16 +383,43 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          const InfoBanner(
-            title: '1 report waiting to sync',
-            body: 'Fixly sends queued reports when you reconnect.',
-          ),
-          const SizedBox(height: 18),
-          if (reports.isEmpty)
+          if (error != null) ...[
+            InfoBanner(
+              title: 'Reports unavailable',
+              body: error,
+              icon: Icons.error_outline,
+              warning: true,
+            ),
+            const SizedBox(height: 12),
+            SecondaryButton(
+              label: 'Try again',
+              onPressed: () => setState(() => _retryCount++),
+            ),
+            const SizedBox(height: 18),
+          ] else if (mock) ...[
+            const InfoBanner(
+              title: '1 report waiting to sync',
+              body: 'Fixly sends queued reports when you reconnect.',
+            ),
+            const SizedBox(height: 18),
+          ] else if (awaiting > 0) ...[
+            InfoBanner(
+              title: awaiting == 1
+                  ? '1 report awaiting your verification'
+                  : '$awaiting reports awaiting your verification',
+              body: 'Open the report to verify the repair or reopen it.',
+              icon: Icons.verified_outlined,
+            ),
+            const SizedBox(height: 18),
+          ],
+          if (error == null && reports.isEmpty)
             ReportsEmptyState(
               searching: _query.trim().isNotEmpty,
               onGoHome: widget.onGoHome,
-              onClearSearch: () => setState(() => _query = ''),
+              onClearSearch: () => setState(() {
+                _query = '';
+                _searchController.clear();
+              }),
             )
           else
             for (final report in reports) ...[
@@ -320,7 +428,11 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => ReportDetailsScreen(report: report),
+                      builder: (_) => ReportDetailsScreen(
+                        report: report,
+                        reportService: widget.reportService,
+                        profile: widget.profile,
+                      ),
                     ),
                   );
                 },
@@ -334,10 +446,16 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
 }
 
 class CitizenAccountScreen extends StatefulWidget {
-  const CitizenAccountScreen({super.key, this.authService, this.profile});
+  const CitizenAccountScreen({
+    super.key,
+    this.authService,
+    this.profile,
+    this.reportService,
+  });
 
   final AuthService? authService;
   final AuthUserProfile? profile;
+  final ReportService? reportService;
 
   @override
   State<CitizenAccountScreen> createState() => _CitizenAccountScreenState();
@@ -358,7 +476,10 @@ class _CitizenAccountScreenState extends State<CitizenAccountScreen> {
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
-          builder: (_) => SignInScreen(authService: _auth),
+          builder: (_) => SignInScreen(
+            authService: _auth,
+            reportService: widget.reportService,
+          ),
         ),
         (route) => false,
       );

@@ -1,8 +1,8 @@
-// Mock data for the Fixly web interface.
-// Values mirror the wireframe dashboards (web-01 … web-23). Sign-in is real
-// Firebase Auth + Firestore (src/firebase.ts), but reports/tasks below are
-// still mock: replace these exports with Firestore queries when live data
-// is wired.
+// Remaining mock data for the Fixly web interface (admin pages that are
+// not wired to Firestore yet). Sign-in is real Firebase Auth + Firestore
+// (src/firebase.ts), the department workspace reads live reports
+// (src/reports.ts), and staff management is live (src/staff.ts). Values
+// below mirror the wireframe dashboards (web-01 … web-23).
 
 export type Workspace = 'department' | 'admin';
 
@@ -14,36 +14,6 @@ export interface Route {
 
 export type Navigate = (route: Route) => void;
 
-export interface Report {
-  id: string;
-  category: string;
-  locality: string;
-  source: 'Dashcam' | 'Photo';
-  received: string;
-  severity: number;
-  status: string;
-  confidence: number;
-  gps: string;
-  mergedReports: number;
-  assignee?: string;
-}
-
-export const reports: Report[] = [
-  { id: 'FL-1043', category: 'Pothole', locality: 'Model Town', source: 'Dashcam', received: 'Today, 9:38 AM', severity: 72, status: 'Auto-assigned', confidence: 92, gps: 'Model Town, Lahore · GPS ±12 m', mergedReports: 2 },
-  { id: 'FL-1042', category: 'Pothole', locality: 'Model Town', source: 'Photo', received: 'Today, 9:32 AM', severity: 48, status: 'Field assigned', confidence: 88, gps: 'Model Town, Lahore · GPS ±9 m', mergedReports: 1, assignee: 'Ali Hassan' },
-  { id: 'FL-1041', category: 'Pothole', locality: 'Garden Town', source: 'Dashcam', received: 'Today, 9:14 AM', severity: 65, status: 'In progress', confidence: 90, gps: 'Garden Town, Lahore · GPS ±14 m', mergedReports: 3, assignee: 'Bilal Ahmed' },
-  { id: 'FL-1040', category: 'Pothole', locality: 'Township', source: 'Dashcam', received: 'Today, 8:56 AM', severity: 55, status: 'Auto-assigned', confidence: 84, gps: 'Township, Lahore · GPS ±11 m', mergedReports: 1 },
-  { id: 'FL-1039', category: 'Pothole', locality: 'Model Town', source: 'Photo', received: 'Yesterday, 5:14 PM', severity: 60, status: 'Awaiting verification', confidence: 87, gps: 'Model Town, Lahore · GPS ±8 m', mergedReports: 2, assignee: 'Ali Hassan' },
-  { id: 'FL-1037', category: 'Pothole', locality: 'Garden Town', source: 'Dashcam', received: 'Yesterday, 3:20 PM', severity: 42, status: 'Verified', confidence: 95, gps: 'Garden Town, Lahore · GPS ±10 m', mergedReports: 1, assignee: 'Usman Tariq' },
-];
-
-export const departmentMetrics = [
-  { label: 'Auto-assigned', value: 18, note: 'Routed to Roads today', strong: true },
-  { label: 'Needs field assignment', value: 7, note: 'Ready for a field employee' },
-  { label: 'In progress', value: 12, note: 'Across 3 localities' },
-  { label: 'To verify', value: 4, note: 'Repair photos attached' },
-];
-
 export const adminMetrics = [
   { label: 'Open complaints', value: 142, note: 'Across 4 active departments', strong: true },
   { label: 'AI reviews pending', value: 18, note: 'Confidence at or below 45%' },
@@ -51,32 +21,11 @@ export const adminMetrics = [
   { label: 'Escalations', value: 6, note: '3 need action today' },
 ];
 
-export const incomingSeries = {
-  labels: ['19 Nov', '20 Nov', '21 Nov', '22 Nov', '23 Nov', '24 Nov', '25 Nov'],
-  primary: [9, 12, 10, 16, 13, 18, 20],
-};
-
 export const adminSeries = {
   labels: ['19 Nov', '20 Nov', '21 Nov', '22 Nov', '23 Nov', '24 Nov', '25 Nov'],
   primary: [47, 53, 46, 61, 66, 74, 67],
   secondary: [28, 33, 27, 41, 44, 49, 42],
 };
-
-export interface Employee {
-  id: string;
-  name: string;
-  area: string;
-  activeTasks: number;
-  completed: number;
-  status: string;
-}
-
-export const employees: Employee[] = [
-  { id: 'EMP-014', name: 'Ali Hassan', area: 'Model Town', activeTasks: 3, completed: 24, status: 'On duty' },
-  { id: 'EMP-021', name: 'Bilal Ahmed', area: 'Garden Town', activeTasks: 2, completed: 19, status: 'On duty' },
-  { id: 'EMP-009', name: 'Usman Tariq', area: 'Township', activeTasks: 1, completed: 31, status: 'On duty' },
-  { id: 'EMP-027', name: 'Hamza Sheikh', area: 'Johar Town', activeTasks: 0, completed: 12, status: 'Off duty' },
-];
 
 export interface Department {
   name: string;
