@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebase';
 import { Brand } from '../components/Icon';
 
@@ -31,7 +31,9 @@ export default function SignIn({ notice, clearNotice }: {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   // App rejected the account after sign-in (no dashboard role): stop loading.
   useEffect(() => {
@@ -74,8 +76,38 @@ export default function SignIn({ notice, clearNotice }: {
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           {shownError && <p className="sign-in-error" role="alert">{shownError}</p>}
+          {resetNotice && <p className="notice-success" role="status">{resetNotice}</p>}
           <button type="submit" className="btn-primary wide" disabled={submitting}>
             {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+          <button type="button" className="link-btn" disabled={submitting || resetting}
+            onClick={async () => {
+              setError(null);
+              setResetNotice(null);
+              clearNotice?.();
+              if (!email.trim()) {
+                setError('Enter your email above first, then tap “Forgot password”.');
+                return;
+              }
+              setResetting(true);
+              try {
+                await sendPasswordResetEmail(auth, email.trim());
+              } catch (err) {
+                const code = (err as { code?: string })?.code ?? '';
+                // Do not reveal whether the account exists.
+                if (code !== 'auth/user-not-found') {
+                  setError(friendlyAuthError(err));
+                  setResetting(false);
+                  return;
+                }
+              }
+              setResetNotice(
+                'If an account exists for that email, a password-reset link '
+                + 'has been sent. Check your inbox (and spam folder).',
+              );
+              setResetting(false);
+            }}>
+            {resetting ? 'Sending reset email…' : 'Forgot password?'}
           </button>
         </form>
         <p className="sign-in-note">

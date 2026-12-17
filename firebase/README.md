@@ -39,7 +39,7 @@ One document per account, document ID = the Firebase Auth UID:
 | --- | --- | --- |
 | `name` | string | Display name |
 | `email` | string | Same email as the Auth account |
-| `role` | string | `admin`, `officer`, `employee`, or `citizen` |
+| `role` | string | `admin`, `officer`, `employee`, `citizen`, or `disabled` (access revoked by admin; sign-in rejected) |
 | `department` | string | Required for `officer`/`employee` (e.g. `Roads`); omit for `admin`/`citizen`. Must match the `department` value on reports exactly. |
 | `createdAt` | timestamp | When the account was created |
 
@@ -60,9 +60,33 @@ routed to). Other fields (category, GPS, status, …) are added by the apps.
 
 ## Creating accounts (administrator)
 
-There is no public sign-up for dashboard accounts. The administrator creates
-every account in the [Firebase console](https://console.firebase.google.com/)
-for project `fixly-39b04`:
+There is no public sign-up for dashboard accounts. Citizens self-register
+in the mobile app (`role: citizen`); every staff account is created by the
+administrator.
+
+### Staff accounts — in the admin web panel (normal way)
+
+Sign in to the web dashboard as admin → **Staff & access → Create staff
+account**: enter name, email, role (`officer` = web department workspace,
+`employee` = mobile app), department, and a temporary password. The panel
+creates the Firebase Auth login (via a secondary Firebase app instance, so
+the admin stays signed in — this works on Spark, no Cloud Functions) and
+writes the matching `users/{uid}` profile. Give the person their email +
+temporary password; they change it via **Forgot password** on the sign-in
+page (web) or password reset in the mobile app.
+
+The same page lists all real staff accounts live from Firestore. Clicking a
+staff member opens **Edit access**, where the admin can change
+role/department or **disable** access (sets `role: disabled`, which blocks
+sign-in; re-enabling restores it). The Firebase Auth login itself cannot be
+deleted from the web panel — use the Firebase console for that.
+
+### First admin (bootstrap) — Firebase console, one time only
+
+The rules only let an existing admin write `users` documents, so the very
+first admin cannot be created from the app. Create it in the
+[Firebase console](https://console.firebase.google.com/) for project
+`fixly-39b04` — console access bypasses the security rules:
 
 1. **Authentication → Users → Add user**: enter the email and a temporary
    password, then create the user.
@@ -70,18 +94,10 @@ for project `fixly-39b04`:
 3. **Firestore Database → Data → Start collection** (first time) or open the
    `users` collection → **Add document**.
 4. Set the **Document ID** to the copied UID (not auto-ID).
-5. Add the fields from the table above: `name`, `email`, `role`,
-   `department` (officer/employee only), and `createdAt` (timestamp).
-6. Save, then give the person their email + temporary password. They sign in
-   on the web dashboard and land in the workspace for their role.
-
-### First admin (bootstrap)
-
-The rules only let an existing admin write `users` documents, so the very
-first admin cannot be created from the app. Create it exactly as above in
-the Firebase console — console access bypasses the security rules. Use
-`role: admin` and no `department` field. After that, that admin account can
-sign in to the dashboard.
+5. Add the fields from the table above: `name`, `email`, `role: admin`,
+   and `createdAt` (timestamp). No `department` field for admins.
+6. Save, then sign in to the web dashboard as that admin and create all
+   other staff accounts from **Staff & access** as above.
 
 ## Deploying the security rules
 

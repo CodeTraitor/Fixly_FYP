@@ -256,3 +256,19 @@ tbody tr.clickable:hover { background: #f7faf5; }
   .metric-grid, .metric-grid.three, .form-grid { grid-template-columns: 1fr; }
   h1 { font-size: 1.8rem; }
 }
+
+/* ---------- Notices, empty states, link buttons ---------- */
+.notice-error, .notice-success {
+  grid-column: 1 / -1;
+  border-radius: 10px; padding: 0.65rem 0.85rem;
+  font-size: 0.9rem; font-weight: 600;
+}
+.notice-error { background: #fbeae4; color: #8a3b1e; border: 1px solid #f0c9b8; }
+.notice-success { background: var(--mint); color: var(--green); border: 1px solid #cfe3cf; }
+.empty-state { color: var(--sub); padding: 1.2rem 0 0.4rem; font-weight: 600; }
+.link-btn {
+  background: none; border: 0; padding: 0; justify-self: center;
+  color: var(--green); font-weight: 700; text-decoration: underline;
+}
+.link-btn:disabled { opacity: 0.65; cursor: wait; }
+select.filter-btn { width: auto; }

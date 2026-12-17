@@ -6,7 +6,7 @@ import type { Workspace } from './data';
 // Fixly Firebase project (Spark / free plan only — never upgrade to Blaze).
 // This web config is public by design; access is controlled by Firebase
 // Authentication plus the Firestore security rules in ../firebase/.
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: 'AIzaSyAZdcwyhKD-aMTHOIDSt45SWKgox8eoJK8',
   authDomain: 'fixly-39b04.firebaseapp.com',
   projectId: 'fixly-39b04',
@@ -24,12 +24,14 @@ export const db = getFirestore(app);
 // Local development against the Firebase emulators (see ../firebase/README.md):
 //   firebase emulators:start --only auth,firestore   (from the repo root)
 //   VITE_FIREBASE_EMULATORS=true npm run dev          (from web/)
-if (import.meta.env.VITE_FIREBASE_EMULATORS === 'true') {
+export const useEmulators = import.meta.env.VITE_FIREBASE_EMULATORS === 'true';
+
+if (useEmulators) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
 }
 
-export type UserRole = 'admin' | 'officer' | 'employee' | 'citizen';
+export type UserRole = 'admin' | 'officer' | 'employee' | 'citizen' | 'disabled';
 
 /** Shape of a Firestore `users/{uid}` document, created by the administrator. */
 export interface UserProfile {

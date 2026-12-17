@@ -1,8 +1,16 @@
+import { useEffect, useState } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
 import type { Navigate } from '../data';
 import {
   adminMetrics, adminSeries, auditLog, complaints, departments, merges,
-  observations, routingRules, staff,
+  observations, routingRules,
 } from '../data';
+import { auth, db } from '../firebase';
+import {
+  DEPARTMENTS, ROLE_LABELS, createStaffAccount, friendlyStaffError,
+  subscribeStaff, updateStaffAccess,
+} from '../staff';
+import type { StaffRecord, StaffRole } from '../staff';
 import Chart from '../components/Chart';
 import DataTable from '../components/DataTable';
 import Icon from '../components/Icon';
@@ -88,70 +96,293 @@ export function Departments() {
 }
 
 export function StaffAccess({ navigate }: { navigate: Navigate }) {
+  const [members, setMembers] = useState<StaffRecord[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('All departments');
+  const [showForm, setShowForm] = useState(true);
+
+  // Create-account form state (kept on error so the admin can fix and retry).
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<'officer' | 'employee'>('officer');
+  const [department, setDepartment] = useState<string>(DEPARTMENTS[0]);
+  const [password, setPassword] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<string | null>(null);
+
+  useEffect(() => subscribeStaff(
+    (staff) => { setMembers(staff); setListError(null); },
+    (error) => setListError(friendlyStaffError(error)),
+  ), []);
+
+  const visible = (members ?? []).filter((m) => {
+    const matchesSearch = `${m.name} ${m.email}`.toLowerCase()
+      .includes(search.trim().toLowerCase());
+    const matchesDepartment = departmentFilter === 'All departments'
+      || m.department === departmentFilter
+      || (departmentFilter === 'Administration' && !m.department);
+    return matchesSearch && matchesDepartment;
+  });
+
   return (
     <>
-      <PageHeader title="Staff & access" subtitle="Roles are approved by administration — never self-selected."
-        action={<PrimaryButton>Invite staff</PrimaryButton>} />
+      <PageHeader title="Staff & access"
+        subtitle="Roles are approved by administration — never self-selected."
+        action={(
+          <PrimaryButton onClick={() => setShowForm((v) => !v)}>
+            {showForm ? 'Hide form' : 'Create staff account'}
+          </PrimaryButton>
+        )} />
+      {showForm && (
+        <Panel title="Create staff account"
+          subtitle="Creates the login and role profile. Give the person their email and temporary password; they should change it via “Forgot password” on first login.">
+          <form className="form-grid" onSubmit={async (e) => {
+            e.preventDefault();
+            setFormError(null);
+            setFormSuccess(null);
+            if (password.length < 6) {
+              setFormError('Temporary password must be at least 6 characters.');
+              return;
+            }
+            setCreating(true);
+            try {
+              await createStaffAccount({ name, email, role, department, password });
+              setFormSuccess(
+                `Account created for ${name.trim()} (${email.trim().toLowerCase()}) as `
+                + `${ROLE_LABELS[role]} in ${department}. Share the temporary password `
+                + 'with them and ask them to change it via “Forgot password” on first login.',
+              );
+              setName('');
+              setEmail('');
+              setPassword('');
+            } catch (err) {
+              setFormError(friendlyStaffError(err));
+            } finally {
+              setCreating(false);
+            }
+          }}>
+            <label>Full name
+              <input required autoComplete="off" placeholder="Nadia Raza"
+                disabled={creating} value={name}
+                onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label>Email
+              <input type="email" required autoComplete="off"
+                placeholder="nadia.raza@roads.fixly.pk" disabled={creating}
+                value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label>Role
+              <select disabled={creating} value={role}
+                onChange={(e) => setRole(e.target.value as 'officer' | 'employee')}>
+                <option value="officer">Department officer (web dashboard)</option>
+                <option value="employee">Field employee (mobile app)</option>
+              </select>
+            </label>
+            <label>Department
+              <select disabled={creating} value={department}
+                onChange={(e) => setDepartment(e.target.value)}>
+                {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            </label>
+            <label>Temporary password
+              <input type="text" required minLength={6} autoComplete="off"
+                placeholder="At least 6 characters" disabled={creating}
+                value={password} onChange={(e) => setPassword(e.target.value)} />
+            </label>
+            <div className="button-row">
+              <button type="submit" className="btn-primary" disabled={creating}>
+                {creating ? 'Creating account…' : 'Create account'}
+              </button>
+            </div>
+            {formError && <p className="notice-error" role="alert">{formError}</p>}
+            {formSuccess && <p className="notice-success" role="status">{formSuccess}</p>}
+          </form>
+        </Panel>
+      )}
       <Panel title="Staff members">
-        <Toolbar placeholder="Search staff" filterLabel="All roles" />
-        <DataTable
-          columns={[
-            { header: 'Name', render: (s) => <strong>{s.name}</strong> },
-            { header: 'Staff ID', render: (s) => s.id },
-            { header: 'Role', render: (s) => s.role },
-            { header: 'Department', render: (s) => s.department },
-            { header: 'Access', render: (s) => s.access },
-            { header: 'Status', render: (s) => <StatusPill status={s.status} /> },
-          ]}
-          rows={staff}
-          onRowClick={(s) => go(navigate, 'edit-access', s.id)}
-          footer={`${staff.length} staff members`} />
+        <div className="toolbar">
+          <label className="search">
+            <Icon name="search" size={17} />
+            <input type="search" placeholder="Search staff" aria-label="Search staff"
+              value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <select className="filter-btn" aria-label="Filter by department"
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}>
+            <option>All departments</option>
+            {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+            <option value="Administration">Administration</option>
+          </select>
+        </div>
+        {listError && <p className="notice-error" role="alert">{listError}</p>}
+        {members === null && !listError && <p className="muted">Loading staff accounts…</p>}
+        {members !== null && members.length === 0 && (
+          <p className="empty-state">
+            No staff accounts yet. Create the first officer or employee account
+            with the form above.
+          </p>
+        )}
+        {members !== null && members.length > 0 && visible.length === 0 && (
+          <p className="empty-state">No staff match this search/filter.</p>
+        )}
+        {visible.length > 0 && (
+          <DataTable
+            columns={[
+              { header: 'Name', render: (m) => <strong>{m.name || '—'}</strong> },
+              { header: 'Email', render: (m) => m.email || '—' },
+              { header: 'Role', render: (m) => ROLE_LABELS[m.role] ?? m.role },
+              { header: 'Department', render: (m) => m.department ?? 'Administration' },
+              {
+                header: 'Status',
+                render: (m) => (
+                  <StatusPill status={m.role === 'disabled' ? 'Disabled' : 'Active'} />
+                ),
+              },
+            ]}
+            rows={visible}
+            onRowClick={(m) => go(navigate, 'edit-access', m.uid)}
+            footer={`${visible.length} of ${members?.length ?? 0} staff members`} />
+        )}
       </Panel>
     </>
   );
 }
 
 export function EditAccess({ navigate, id }: { navigate: Navigate; id?: string }) {
-  const member = staff.find((s) => s.id === id) ?? staff[1];
+  const [member, setMember] = useState<StaffRecord | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [role, setRole] = useState<StaffRole>('officer');
+  const [department, setDepartment] = useState<string>(DEPARTMENTS[0]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const isSelf = Boolean(id) && auth.currentUser?.uid === id;
+
+  useEffect(() => {
+    if (!id) { setMember(null); return undefined; }
+    return onSnapshot(
+      doc(db, 'users', id),
+      (snapshot) => {
+        if (!snapshot.exists()) { setMember(null); return; }
+        const data = snapshot.data();
+        const record: StaffRecord = {
+          uid: snapshot.id,
+          name: typeof data.name === 'string' ? data.name : '',
+          email: typeof data.email === 'string' ? data.email : '',
+          role: typeof data.role === 'string' ? data.role : '',
+          department: typeof data.department === 'string' ? data.department : undefined,
+        };
+        setMember(record);
+        setRole((['admin', 'officer', 'employee', 'disabled'].includes(record.role)
+          ? record.role : 'officer') as StaffRole);
+        if (record.department) setDepartment(record.department);
+      },
+      (err) => setLoadError(friendlyStaffError(err)),
+    );
+  }, [id]);
+
+  if (member === undefined && !loadError) {
+    return (
+      <>
+        <PageHeader title="Edit staff access" subtitle="Loading staff profile…" />
+        <Panel title="Access details"><p className="muted">Loading…</p></Panel>
+      </>
+    );
+  }
+  if (!member) {
+    return (
+      <>
+        <PageHeader title="Edit staff access" subtitle="Staff profile not found." />
+        <Panel title="Access details">
+          {loadError && <p className="notice-error" role="alert">{loadError}</p>}
+          <p className="empty-state">
+            This staff account does not exist (it may have been removed).
+          </p>
+          <div className="button-row">
+            <GhostButton onClick={() => go(navigate, 'staff')}>Back to staff list</GhostButton>
+          </div>
+        </Panel>
+      </>
+    );
+  }
+
+  const save = async (nextRole: StaffRole) => {
+    setError(null);
+    setSuccess(null);
+    if (isSelf && nextRole !== 'admin') {
+      setError('You cannot demote or disable your own admin account.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateStaffAccess(member.uid, nextRole, department);
+      setRole(nextRole);
+      setSuccess(nextRole === 'disabled'
+        ? `${member.name || member.email} is disabled and can no longer sign in to Fixly.`
+        : `Access updated: ${ROLE_LABELS[nextRole]}`
+          + (nextRole === 'admin' ? '.' : ` in ${department}.`));
+    } catch (err) {
+      setError(friendlyStaffError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <>
-      <PageHeader title="Edit staff access" subtitle={`${member.name} · ${member.id}`} />
+      <PageHeader title="Edit staff access"
+        subtitle={`${member.name || 'Staff member'} · ${member.email}`} />
       <Panel title="Access details">
-        <form className="form-grid" onSubmit={(e) => { e.preventDefault(); go(navigate, 'staff'); }}>
+        <Facts rows={[
+          ['Name', member.name || '—'],
+          ['Email', member.email || '—'],
+          ['Current role', ROLE_LABELS[member.role] ?? member.role],
+          ['Current department', member.department ?? 'Administration'],
+          ['Status', <StatusPill status={member.role === 'disabled' ? 'Disabled' : 'Active'} />],
+        ]} />
+        <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void save(role); }}>
           <label>Role
-            <select defaultValue={member.role}>
-              <option>System administrator</option>
-              <option>Department officer</option>
-              <option>AI reviewer</option>
+            <select disabled={saving} value={role}
+              onChange={(e) => setRole(e.target.value as StaffRole)}>
+              <option value="officer">Department officer (web dashboard)</option>
+              <option value="employee">Field employee (mobile app)</option>
+              <option value="admin">System administrator</option>
+              <option value="disabled">Disabled (no access)</option>
             </select>
           </label>
           <label>Department
-            <select defaultValue={member.department}>
-              {departments.map((d) => <option key={d.name}>{d.name}</option>)}
-              <option>Administration</option>
-            </select>
-          </label>
-          <label>Access level
-            <select defaultValue={member.access}>
-              <option>Full access</option>
-              <option>Department workspace</option>
-              <option>AI review</option>
-              <option>Read only</option>
-            </select>
-          </label>
-          <label>Status
-            <select defaultValue={member.status}>
-              <option>Active</option>
-              <option>Invited</option>
-              <option>Suspended</option>
+            <select disabled={saving || role === 'admin'} value={department}
+              onChange={(e) => setDepartment(e.target.value)}>
+              {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </label>
           <div className="button-row">
-            <button type="submit" className="btn-primary">Save changes</button>
-            <GhostButton onClick={() => go(navigate, 'staff')}>Cancel</GhostButton>
+            <button type="submit" className="btn-primary" disabled={saving}>
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+            {member.role !== 'disabled' ? (
+              <GhostButton onClick={() => { if (!saving) void save('disabled'); }}>
+                Disable access
+              </GhostButton>
+            ) : (
+              <GhostButton onClick={() => { if (!saving) void save(role === 'disabled' ? 'officer' : role); }}>
+                Re-enable access
+              </GhostButton>
+            )}
+            <GhostButton onClick={() => go(navigate, 'staff')}>Back to staff list</GhostButton>
           </div>
+          {error && <p className="notice-error" role="alert">{error}</p>}
+          {success && <p className="notice-success" role="status">{success}</p>}
         </form>
-        <p className="muted">Interface preview — changes are not saved yet.</p>
+        <p className="muted">
+          Disabling sets the role to “disabled”, which blocks sign-in to the
+          dashboard and mobile app. The Firebase Auth login itself cannot be
+          deleted from the web panel (that needs the Firebase console), and
+          re-enabling here restores access with the role/department above.
+          {isSelf && ' This is your own account, so it cannot be demoted or disabled.'}
+        </p>
       </Panel>
     </>
   );
