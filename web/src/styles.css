@@ -43,16 +43,7 @@ p { margin: 0; }
 }
 .sign-in-card h1 { font-size: 1.9rem; margin-top: 1.2rem; }
 .sign-in-card > p { color: var(--sub); }
-.workspace-toggle {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 1.4rem 0;
-  background: var(--mint); border-radius: 12px; padding: 4px;
-}
-.workspace-toggle button {
-  border: 0; background: transparent; padding: 0.6rem; border-radius: 9px;
-  font-weight: 700; color: var(--sub);
-}
-.workspace-toggle button.active { background: var(--green); color: #fff; }
-.sign-in-card form { display: grid; gap: 1rem; }
+.sign-in-card form { display: grid; gap: 1rem; margin-top: 1.4rem; }
 .sign-in-card label, .form-grid label { display: grid; gap: 0.4rem; font-weight: 600; font-size: 0.92rem; }
 input, select, textarea {
   font: inherit; padding: 0.7rem 0.85rem; border: 1px solid var(--line);
@@ -102,11 +93,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--green); out
 }
 .nav-item.active svg { color: var(--lime); }
 .sidebar-footer { margin-top: auto; display: grid; gap: 0.9rem; border-top: 1px solid rgba(255,255,255,0.16); padding-top: 1rem; }
-.switch-workspace, .sign-out {
+.sign-out {
   background: transparent; border: 1px solid rgba(255,255,255,0.28); color: #e8f0e8;
   border-radius: 10px; padding: 0.55rem 0.8rem; font-weight: 600; font-size: 0.88rem;
 }
-.switch-workspace:hover, .sign-out:hover { border-color: var(--lime); color: var(--lime); }
+.sign-out:hover { border-color: var(--lime); color: var(--lime); }
 .sidebar-user { display: flex; gap: 0.7rem; align-items: center; }
 .sidebar-user span { display: grid; }
 .sidebar-user small { color: #b9cabd; }

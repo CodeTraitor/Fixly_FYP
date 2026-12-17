@@ -1,4 +1,4 @@
-import type { Navigate, Route, Workspace } from '../data';
+import type { Navigate, Route } from '../data';
 import Icon, { Brand } from './Icon';
 
 interface NavItem { page: string; label: string; icon: string; match?: string[] }
@@ -28,7 +28,6 @@ export default function Sidebar({ route, navigate, onSignOut }: {
 }) {
   const isDept = route.workspace === 'department';
   const nav = isDept ? departmentNav : adminNav;
-  const other: Workspace = isDept ? 'admin' : 'department';
   return (
     <aside className="sidebar">
       <Brand light />
@@ -48,10 +47,6 @@ export default function Sidebar({ route, navigate, onSignOut }: {
         })}
       </nav>
       <div className="sidebar-footer">
-        <button className="switch-workspace"
-          onClick={() => navigate({ workspace: other, page: 'overview' })}>
-          Switch to {isDept ? 'administration' : 'department'}
-        </button>
         <div className="sidebar-user">
           <span className="avatar">{isDept ? 'NR' : 'SK'}</span>
           <span>

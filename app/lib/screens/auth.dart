@@ -137,16 +137,25 @@ class _SignInScreenState extends State<SignInScreen> {
             const SizedBox(height: 8),
             PrimaryButton(label: 'Sign in', onPressed: _signIn),
             const SizedBox(height: 16),
-            SecondaryButton(
-              label: 'Create account',
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => SignUpScreen(role: _role),
-                  ),
-                );
-              },
-            ),
+            if (_role == UserRole.citizen)
+              SecondaryButton(
+                label: 'Create account',
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SignUpScreen(),
+                    ),
+                  );
+                },
+              )
+            else
+              const InfoBanner(
+                title: 'Employee accounts are created by your administrator',
+                body: 'Employee accounts are created by your department '
+                    'administrator. Contact your department office if you '
+                    "don't have login details.",
+                icon: Icons.admin_panel_settings_outlined,
+              ),
           ],
         ),
       ),
@@ -154,25 +163,22 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 }
 
+/// Citizen-only sign-up. Employee accounts are created by the department
+/// administrator, so there is no employee sign-up path in the app.
 class SignUpScreen extends StatelessWidget {
-  const SignUpScreen({super.key, required this.role});
-
-  final UserRole role;
+  const SignUpScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final isCitizen = role == UserRole.citizen;
     return Scaffold(
       appBar: AppBar(title: const Text('Create account')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            SectionHeader(
-              title: isCitizen ? 'Citizen sign-up' : 'Employee sign-up',
-              subtitle: isCitizen
-                  ? 'Report potholes and track repairs in your city.'
-                  : 'Use the employee ID issued by your department officer.',
+            const SectionHeader(
+              title: 'Citizen sign-up',
+              subtitle: 'Report potholes and track repairs in your city.',
             ),
             const SizedBox(height: 28),
             const TextField(
@@ -182,13 +188,11 @@ class SignUpScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            TextField(
+            const TextField(
               keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(
-                labelText: isCitizen ? 'Email' : 'Employee ID',
-                prefixIcon: Icon(
-                  isCitizen ? Icons.mail_outline : Icons.badge_outlined,
-                ),
+                labelText: 'Email',
+                prefixIcon: Icon(Icons.mail_outline),
               ),
             ),
             const SizedBox(height: 16),
@@ -199,23 +203,14 @@ class SignUpScreen extends StatelessWidget {
                 prefixIcon: Icon(Icons.lock_outline),
               ),
             ),
-            if (!isCitizen) ...[
-              const SizedBox(height: 16),
-              const InfoBanner(
-                title: 'Department verification',
-                body: 'Your department officer must approve this account '
-                    'before tasks are assigned to you.',
-                icon: Icons.verified_user_outlined,
-              ),
-            ],
             const SizedBox(height: 28),
             PrimaryButton(
               label: 'Create account',
               onPressed: () {
-                final Widget home =
-                    isCitizen ? const CitizenShell() : const EmployeeShell();
                 Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute<void>(builder: (_) => home),
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CitizenShell(),
+                  ),
                   (route) => false,
                 );
               },
